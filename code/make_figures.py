@@ -30,7 +30,7 @@ LATTICES = ["2x2", "2x3", "2x4"]
 QUBITS = {"2x2": 8, "2x3": 12, "2x4": 16}
 DIM = {"2x2": 36, "2x3": 400, "2x4": 4900}
 PROXIES = ["free_fermion", "neel", "gutzwiller", "uhf"]
-LABEL = {"free_fermion": "Free-fermion", "neel": "Néel", "gutzwiller": "Gutzwiller", "uhf": "UHF"}
+LABEL = {"free_fermion": "Weak-interaction", "neel": "Néel", "gutzwiller": "Gutzwiller", "uhf": "UHF"}
 COLOR = {"free_fermion": "C0", "neel": "C1", "gutzwiller": "C2", "uhf": "C3"}
 MARKER = {"free_fermion": "o", "neel": "s", "gutzwiller": "^", "uhf": "D"}
 U_COLOR = ["C0", "C1", "C2", "C3"]
@@ -79,14 +79,14 @@ def save(fig, name):
 
 def fig2(data, lat):
     dts = [0.005, 0.01, 0.02, 0.05, 0.1]
-    fig, ax = plt.subplots(figsize=(COL, 1.95))
+    fig, ax = plt.subplots(figsize=(COL, 1.45))
     for color, r in zip(U_COLOR, rows(data, lat, "exact_gs")):
         c_pt = num(r, "c_pennylane")
         dev = [100 * (num(r, f"dE_over_dt2_{dt}") / c_pt - 1) for dt in dts]
         ax.plot(dts, dev, color=color, marker="o", label=f"$U/t={num(r, 'u'):g}$")
-    ax.axhline(5, color="k", lw=0.8, ls="--")
+    ax.axhline(0, color="k", lw=0.8, ls=":")
     ax.set_xscale("log")
-    ax.set_ylim(-0.5, 5.5)
+    ax.set_ylim(-0.2, 2.6)
     ax.set_xlabel(r"Trotter step $\delta t$")
     ax.set_ylabel(r"$(\Delta E/\delta t^2)/c_{\mathrm{PT}} - 1$ (%)")
     ax.legend(loc="upper left", ncol=2, handlelength=1.8, columnspacing=1.0)
@@ -95,62 +95,50 @@ def fig2(data, lat):
 
 def fig3(data):
     lats = list(data)
-    fig, axes = plt.subplots(1, len(lats), figsize=(TEXT, 2.0), sharey=True, squeeze=False)
+    fig, axes = plt.subplots(1, len(lats), figsize=(TEXT, 1.85), sharey=True, squeeze=False)
     for ax, lat in zip(axes[0], lats):
         ax.axhline(1, color="k", lw=0.8, ls="--")
         for s in PROXIES:
             rr = rows(data, lat, s)
             u = [num(r, "u") for r in rr]
-            ratio = [abs(num(r, "c_standard") / num(r, "c_exact")) for r in rr]
+            ratio = [num(r, "c_standard") / num(r, "c_exact") for r in rr]
             ax.plot(u, ratio, color=COLOR[s], lw=1.0)
-            for x, y, r in zip(u, ratio, rr):
-                wrong = np.sign(num(r, "c_standard")) != np.sign(num(r, "c_exact"))
-                ax.plot(x, y, MARKER[s], color=COLOR[s], mfc="white" if wrong else COLOR[s], mew=1.1)
+            ax.plot(u, ratio, MARKER[s], color=COLOR[s], mew=1.1)
+        ax.axhline(0, color="0.6", lw=0.6)
         ax.set_xscale("log", base=2)
-        ax.set_yscale("log")
+        ax.set_yscale("symlog", linthresh=1, linscale=1)
         ax.set_xticks([1, 2, 4, 8], ["1", "2", "4", "8"])
-        ax.set_yticks([0.03, 0.1, 0.3, 1, 3, 10], ["0.03", "0.1", "0.3", "1", "3", "10"])
+        ax.set_yticks([-1, 0, 1, 3, 10], ["$-1$", "0", "1", "3", "10"])
         ax.minorticks_off()
-        ax.set_ylim(0.02, 15)
+        ax.set_ylim(-3, 15)
         ax.set_xlabel("$U/t$")
         ax.set_title(f"{lat.replace('x', r'$\times$')} ({QUBITS[lat]} qubits)")
-    axes[0][0].set_ylabel(r"$|c_{-1}|\,/\,c_{\mathrm{exact}}$")
+    axes[0][0].set_ylabel(r"$c_{-1}\,/\,c_{\mathrm{exact}}$")
     handles = [plt.Line2D([], [], color=COLOR[s], marker=MARKER[s], label=LABEL[s]) for s in PROXIES]
-    handles.append(plt.Line2D([], [], color="k", marker="o", mfc="white", ls="", label="wrong sign"))
     fig.legend(handles=handles, loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.08))
     fig.tight_layout(w_pad=0.5)
     save(fig, "fig3_sensitivity")
 
 
 def fig4(data, lat):
-    lo, hi = -1.7, 3.2
     forms = [("c_formB", "D", r"$c_0$"), ("c_formA", "v", r"$c_1$"), ("c_half", "o", r"$c_{1/2}$"),
              ("c_standard", "x", r"$c_{-1}$ (standard)")]
-    fig, axes = plt.subplots(1, len(PROXIES), figsize=(TEXT, 2.0), sharex=True, sharey=True, squeeze=False)
+    offset = {"c_formB": -0.12, "c_formA": 0.12, "c_half": 0.0, "c_standard": 0.0}
+    fig, axes = plt.subplots(1, len(PROXIES), figsize=(TEXT, 1.85), sharey=True, squeeze=False)
     for ax, s in zip(axes[0], PROXIES):
         ax.axvline(1, color="k", lw=0.8, ls="--")
         for y, r in enumerate(rows(data, lat, s)):
             ce = num(r, "c_exact")
-            vals = [num(r, k) / ce for k, _, _ in forms]
-            hw = num(r, "half_width") / ce
-            a, b = max(lo, vals[2] - hw), min(hi, vals[2] + hw)
-            ax.plot([a, b], [y, y], color=COLOR[s], lw=1.0)
-            ax.plot([a, a], [y - 0.15, y + 0.15], color=COLOR[s], lw=1.0)
-            ax.plot([b, b], [y - 0.15, y + 0.15], color=COLOR[s], lw=1.0)
-            n_off = 0
-            for (_, m, _), v in zip(forms, vals):
-                vc = min(max(v, lo + 0.06), hi - 0.06)
-                ax.plot(vc, y, m, color=COLOR[s], mfc="white" if m in "Dv" else COLOR[s], mew=1.1,
-                        ms=5.5 if m != "x" else 6)
-                if v > hi or v < lo:
-                    dy = 5 if n_off == 0 else -11
-                    n_off += 1
-                    ax.annotate(f"{m if m != 'x' else 'std'}: {v:.1f}".replace("D:", r"$c_0$:").replace("std:", r"$c_{-1}$:"),
-                                (vc, y), xytext=(-3 if v > hi else 3, dy), textcoords="offset points",
-                                ha="right" if v > hi else "left", fontsize=7)
+            half, hw = num(r, "c_half") / ce, num(r, "half_width") / ce
+            ax.plot([half - hw, half + hw], [y, y], color=COLOR[s], lw=1.0)
+            for x in (half - hw, half + hw):
+                ax.plot([x, x], [y - 0.15, y + 0.15], color=COLOR[s], lw=1.0)
+            for k, m, _ in forms:
+                ax.plot(num(r, k) / ce, y + offset[k], m, color=COLOR[s],
+                        mfc="white" if m in "Dv" else COLOR[s], mew=1.1, ms=4.5)
         ax.set_yticks(range(4), ["1", "2", "4", "8"])
         ax.set_ylim(-0.6, 3.6)
-        ax.set_xlim(lo, hi)
+        ax.margins(x=0.08)
         ax.set_title(LABEL[s])
         ax.set_xlabel(r"$c_\lambda / c_{\mathrm{exact}}$")
     axes[0][0].set_ylabel("$U/t$")
@@ -163,8 +151,8 @@ def fig4(data, lat):
 
 
 def fig5(data):
-    fig, ax = plt.subplots(figsize=(COL, 2.3))
-    lim = [1e-3, 5]
+    fig, ax = plt.subplots(figsize=(COL, 1.95))
+    lim = [1e-4, 5]
     ax.plot(lim, lim, color="k", lw=0.8, ls="--")
     for s in PROXIES:
         xs, ys = [], []
@@ -172,7 +160,7 @@ def fig5(data):
             for r in rows(data, lat, s):
                 ce = abs(num(r, "c_exact"))
                 xs.append(num(r, "half_width") / ce)
-                ys.append(max(1.2e-3, abs(num(r, "c_half") - num(r, "c_exact")) / ce))
+                ys.append(abs(num(r, "c_half") - num(r, "c_exact")) / ce)
         ax.plot(xs, ys, MARKER[s], color=COLOR[s], mfc="none", mew=1.1, ls="", label=LABEL[s])
     ax.set_xscale("log")
     ax.set_yscale("log")
@@ -180,7 +168,7 @@ def fig5(data):
     ax.set_ylim(lim)
     ax.set_xlabel(r"$|r|/(48\,c_{\mathrm{exact}})$")
     ax.set_ylabel(r"$|c_{1/2} - c_{\mathrm{exact}}|\,/\,c_{\mathrm{exact}}$")
-    ax.legend(loc="upper left", handletextpad=0.2)
+    ax.legend(loc="upper left", handletextpad=0.2, ncol=2, columnspacing=0.6, fontsize=7)
     save(fig, "fig5_check")
 
 

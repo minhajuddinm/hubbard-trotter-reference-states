@@ -16,7 +16,7 @@ For the split $H = T + V$ (hopping and on-site interaction) and $U_2(\delta t) =
 | family of forms | $c_\lambda = -[\lambda A + (1-\lambda)B]/24$ with $A = \langle[V,[V,T]]\rangle$, $B = \langle[T,[T,V]]\rangle$; all members agree on eigenstates, and the standard form is $\lambda = -1$ |
 | residual check | $r = \langle[H,[T,V]]\rangle = B - A$, zero on eigenstates; $c_{1/2} \pm \lvert r\rvert/48$ |
 
-Reference states: exact ground state, free-fermion ground state of $T$, Néel state, variational Gutzwiller state, collinear unrestricted Hartree–Fock (UHF) determinant, and one random state as a baseline.
+Reference states: exact ground state, weak-interaction state (ground state of $T + 10^{-3}V$, named `free_fermion` in the CSV files), Néel state, variational Gutzwiller state, collinear unrestricted Hartree–Fock (UHF) determinant, and one random state as a baseline that the paper does not use.
 
 ## Main results
 
@@ -26,11 +26,11 @@ All numbers below come from `results/summary.txt`, which `code/make_figures.py` 
 |---|---|
 | Estimate with the exact ground state vs. exact error | max relative difference $5.7 \times 10^{-5}$ |
 | Commutator bound / $\lVert\mathcal{E}\rVert$, as a step-count ratio | 2.1–4.1 / 1.7–4.0 |
-| Free-fermion state, standard form | wrong sign in 12 of 12 cases |
-| Gutzwiller state, standard form / $c_{1/2}$ | up to 43% / up to 9% relative error |
+| Weak-interaction state, standard form | wrong sign in 12 of 12 cases |
+| Gutzwiller state, standard form / $c_{1/2}$ | up to 47% / up to 8.2% relative error |
 | UHF state, standard form | below the exact value in 12 of 12 cases |
-| Correlation of $\lvert r\rvert/48$ with the error of $c_{1/2}$ | 0.86 (log–log, 36 free-fermion, Néel and Gutzwiller cases) |
-| Same, including UHF | 0.68 (48 cases): the self-consistent UHF state keeps $\lvert r\rvert$ small (Brillouin's theorem) while $c_{1/2}$ is up to 59% off |
+| Correlation of $\lvert r\rvert/48$ with the error of $c_{1/2}$ | 0.83 (log–log, 36 weak-interaction, Néel and Gutzwiller cases); 0.31 without the Gutzwiller cases |
+| Same, including UHF | 0.72 (48 cases): at $U/t = 8$ on the $2\times2$ lattice the half-width is 3.3% of $c_{\mathrm{exact}}$ while $c_{1/2}$ is 26% low |
 
 ![Standard form relative to the exact coefficient](figures/fig3_sensitivity.png)
 
@@ -74,9 +74,21 @@ Column notes for `sweep_*.csv`: `c_standard`, `c_formA` ($\lambda=1$), `c_formB`
 
 ## Notes
 
-- The free-fermion state on the $2\times2$ plaquette is the ground state of $T + 10^{-3}V$, because the non-interacting ground state is degenerate there.
-- The Gutzwiller parameter $g$ minimizes $\langle H\rangle$ on a grid of 50 values in $[0.02, 1]$.
+- The weak-interaction state is the ground state of $T + 10^{-3}V$ on every lattice. The non-interacting ground state is degenerate on the $2\times2$ plaquette.
+- The Gutzwiller parameter $g$ minimizes $\langle H\rangle$ over $[0, 1]$ by bounded scalar minimization.
+- The UHF determinant is the lowest-energy converged solution among 44 starts: staggered biases $(-1)^{x+y}$, biases that alternate in the flattened site index, and 40 random densities. This is a search, not a proof of the global minimum.
+- The `seconds_*` columns in the CSV files come from the machine listed under Reproduce. The logs come from a later rerun on Linux, so their timings differ.
 - T gates per step come from `qml.estimator.TrotterPauli`, a generic Pauli-rotation cost.
+
+## Changes
+
+**December 2026**
+
+- UHF start corrected. The earlier code started from $(-1)^s$ in the flattened site index $s$, which is a stripe on the $2\times2$ and $2\times4$ lattices. At $U/t = 8$ it converged to higher-energy solutions there ($-0.500$ instead of $-0.969$ on $2\times2$, $-1.525$ instead of $-2.396$ on $2\times4$).
+- Gutzwiller parameter found by continuous minimization. The earlier code used a grid of 50 values.
+- `make_figures.py` now draws the figures that appear in the paper.
+
+The changes affect the UHF and Gutzwiller rows only.
 
 ## License
 

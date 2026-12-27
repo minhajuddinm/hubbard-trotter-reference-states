@@ -10,6 +10,7 @@ from itertools import combinations
 
 import numpy as np
 import scipy.linalg as sla
+from scipy.optimize import minimize_scalar
 from scipy.sparse import csr_array
 
 warnings.filterwarnings("ignore")
@@ -178,16 +179,18 @@ def double_occupancy(idx, n_sites):
     return d
 
 
-def gutzwiller_state(psi_free, d_occ, h_mat, grid):
-    """Variational Gutzwiller projection g^D |free>, with g minimising <H> on the grid."""
-    best = None
-    for g in grid:
+def gutzwiller_state(psi_free, d_occ, h_mat, bounds=(0.0, 1.0)):
+    """Variational Gutzwiller projection g^D |free>, with g minimising <H> by bounded search."""
+    def state(g):
         p = psi_free * g ** d_occ
-        p = p / np.linalg.norm(p)
-        e = np.real(p.conj() @ h_mat @ p)
-        if best is None or e < best[0]:
-            best = (e, g, p)
-    return best[2], best[1], best[0]
+        return p / np.linalg.norm(p)
+
+    def energy(g):
+        p = state(g)
+        return float(np.real(np.vdot(p, h_mat @ p)))
+
+    res = minimize_scalar(energy, bounds=bounds, method="bounded", options=dict(xatol=1e-10))
+    return state(res.x), float(res.x), float(res.fun)
 
 
 # ---------------------------------------------------------------------------
@@ -205,19 +208,27 @@ def one_body_hopping(T, n_sites):
     return np.real(m[k][:, k].toarray())
 
 
-def uhf_orbitals(h1, u, n_up, n_down, bias=0.3, tol=1e-11, max_iter=5000, mix=0.5):
-    """Collinear unrestricted Hartree-Fock for the Hubbard model.
+def uhf_orbitals(h1, u, n_up, n_down, lattice, bias=0.3, tol=1e-11, max_iter=20000, mix=0.5,
+                 n_random=40, seed=0, return_all=False):
+    """Collinear unrestricted Hartree-Fock for the Hubbard model, lowest of several starts.
 
-    Starts from an antiferromagnetic density guess (and from a uniform one) and returns the
-    solution with the lower mean-field energy: (occupied up orbitals, occupied down orbitals,
+    Starts: flattened-index alternation (-1)^s, staggered (-1)^(x+y) with s = x*Ly + y,
+    a near-uniform staggered bias of 1e-3, and n_random random densities. Returns the converged
+    solution with the lowest mean-field energy: (occupied up orbitals, occupied down orbitals,
     energy, converged).
     """
     n = h1.shape[0]
-    sign = np.array([(-1) ** s for s in range(n)], dtype=float)
-    best = None
-    for b in (bias, 1e-3):
-        n_a = n_up / n + b * sign
-        n_b = n_down / n - b * sign
+    lx, ly = lattice
+    flat = np.array([(-1) ** s for s in range(n)], dtype=float)
+    stag = np.array([(-1) ** (x + y) for x in range(lx) for y in range(ly)], dtype=float)
+    rng = np.random.default_rng(seed)
+    starts = [("staggered", n_up / n + bias * stag, n_down / n - bias * stag),
+              ("near_uniform", n_up / n + 1e-3 * stag, n_down / n - 1e-3 * stag),
+              ("flattened", n_up / n + bias * flat, n_down / n - bias * flat),
+              ("flattened_small", n_up / n + 1e-3 * flat, n_down / n - 1e-3 * flat)]
+    starts += [(f"random{k}", rng.random(n), rng.random(n)) for k in range(n_random)]
+    best, log = None, []
+    for name, n_a, n_b in starts:
         conv = False
         for _ in range(max_iter):
             ea, ca = np.linalg.eigh(h1 + u * np.diag(n_b))
@@ -231,9 +242,12 @@ def uhf_orbitals(h1, u, n_up, n_down, bias=0.3, tol=1e-11, max_iter=5000, mix=0.
                 conv = True
                 break
         energy = ea[:n_up].sum() + eb[:n_down].sum() - u * np.dot(n_a, n_b)
-        if best is None or energy < best[2] - 1e-12:
+        log.append((name, energy, conv, n_a - n_b))
+        if conv and (best is None or energy < best[2] - 1e-10):
             best = (ca[:, :n_up], cb[:, :n_down], energy, conv)
-    return best
+    if best is None:
+        raise RuntimeError("no UHF start converged")
+    return (best, log) if return_all else best
 
 
 def slater_state(orb_up, orb_down, idx, n_sites):

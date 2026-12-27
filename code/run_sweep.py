@@ -155,9 +155,9 @@ def main():
         t_gs = time.perf_counter() - t0
 
         psi_free = lowest(csr_array(t_sparse + 1e-3 * v_op), k=1)[1][:, 0]
-        psi_gw, g_opt, _ = gutzwiller_state(psi_free, d_occ, h_sp, np.linspace(0.02, 1.0, 50))
+        psi_gw, g_opt, _ = gutzwiller_state(psi_free, d_occ, h_sp)
         orb_a, orb_b, e_hf, hf_conv = uhf_orbitals(one_body_hopping(T, n_sites), u,
-                                                   n_sites // 2, n_sites - n_sites // 2)
+                                                   n_sites // 2, n_sites - n_sites // 2, lattice)
         if not hf_conv:
             raise RuntimeError(f"UHF did not converge at U/t = {u}")
         psi_hf = slater_state(orb_a, orb_b, idx, n_sites)

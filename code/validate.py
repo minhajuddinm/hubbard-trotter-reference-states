@@ -50,8 +50,8 @@ def check(lattice):
         e0, psi0 = w[0], vecs[:, 0]
         c_exact = exact_energy_shift(t, v, e0, psi0, 0.005) / 0.005**2
         psi_free = np.linalg.eigh(t + 1e-3 * v)[1][:, 0]
-        psi_gw = gutzwiller_state(psi_free, d_occ, h, np.linspace(0.02, 1.0, 50))[0]
-        orb_a, orb_b, _, _ = uhf_orbitals(one_body_hopping(T, n_sites), u, n_sites // 2, n_sites - n_sites // 2)
+        psi_gw = gutzwiller_state(psi_free, d_occ, h)[0]
+        orb_a, orb_b, _, _ = uhf_orbitals(one_body_hopping(T, n_sites), u, n_sites // 2, n_sites - n_sites // 2, lattice)
         states = {"exact_gs": psi0, "free_fermion": psi_free, "gutzwiller": psi_gw,
                   "uhf": slater_state(orb_a, orb_b, idx, n_sites),
                   "neel": neel_state((lx, ly), idx, nq), "random_s7": random_state(len(idx), 7)}
